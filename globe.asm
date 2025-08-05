@@ -31,21 +31,7 @@
 
 ; Define globals
 
-.equ _UnrollPlotCode,       1
-.equ _EvenYDistribution,    1
-.equ _Mode12,               1
-.equ _CopyAndFlip,          1           ; Looks a bit meh.
-.equ _AddRandBits,          0
-
-.if _UnrollPlotCode
-.if _CopyAndFlip
-.equ numdots,               9216        ; *2 :)
-.else
-.equ numdots,               11264
-.endif
-.else
 .equ numdots,               2048        ; cf. 160 on 6502 @ 2MHz!
-.endif
 .equ radius,                120
 .equ debugrasters,          1
 .equ centrex,               160
@@ -54,13 +40,8 @@
 .equ topy,                  centrey-radius-1
 
 .equ Screen_Banks,          2
-.if _Mode12
-.equ Screen_Mode,           12
-.equ Screen_Width,          640
-.else
 .equ Screen_Mode,           9
 .equ Screen_Width,          320
-.endif
 .equ Screen_Height,         256
 .equ Screen_PixelsPerByte,  2
 .equ Screen_Stride,         Screen_Width/Screen_PixelsPerByte
@@ -92,11 +73,7 @@ main:
     ; Make tables.
 
     bl MakeSinus
-    .if _UnrollPlotCode
-    bl MakeUnrolled
-    .else
     bl MakeDotArray
-    .endif
 
     ; Set MODE (VDU 22).
 
@@ -131,11 +108,6 @@ main:
     mov r1, #1
 .1:
     str r1, scr_bank
-
-.if _CopyAndFlip
-    ldr r12, screen_addr
-    str r12, prev_screen_addr
-.endif
 
     ; CLS buffer N
     mov r0, #OSByte_WriteVDUBank
@@ -199,18 +171,6 @@ mainloop:
 
     ; Set up draw loop
 
-.if _UnrollPlotCode
-    ldr r8, angle
-    mov r8, r8, asl #6
-    mov r8, r8, asr #22         ; INT(a)
-    ldr r9, premult_sines_p
-    add r9, r9, r8, lsl #2      ; shift base of tables
-    adr lr, unrolled_code_return
-    ldr pc, unrolled_code_p
-unrolled_code_return:
-    ldr r8, angle
-.else
-
     mov r11, #numdots
     ldr r10, dot_array_p
     ldr r9, sinus_table_p
@@ -229,9 +189,6 @@ plotdotloop:
     sub r4, r0, #64<<16         ; add quarter turn      {s15.16}
     mov r4, r4, lsr #20         ; [0,255]               {12.0}
     and r4, r4, #0xf            ;  -> [0,15]            {4.0}
-    .if _Mode12
-    orr r4, r4, r4, lsl #4
-    .endif
 
     ; Calculate x position
 
@@ -257,11 +214,6 @@ plotdotloop:
 
     ; Calculate ptr to screen byte
 
-    .if _Mode12
-    add r3, r12, r6, lsl #8     ; scr_ptr = scr_base + y * 256
-    add r3, r3, r6, lsl #6      ;                    + y * 64
-    strb r4, [r3, r5]
-    .else
     add r3, r12, r6, lsl #7     ; scr_ptr = scr_base + y * 128
     add r3, r3, r6, lsl #5      ;                    + y * 32
     add r3, r3, r5, lsr #1      ;                    + x / 2
@@ -281,13 +233,11 @@ plotdotloop:
     andne r1, r1, #0x0F         ; mask out right hand pixel
     orrne r1, r1, r4, lsl #4    ; mask in colour as right hand pixel
     strb r1, [r3]               ; store byte to screen
-    .endif
 
     ; TODO: If the dot is in front, we double its size?
 
     subs r11, r11, #1
     bne plotdotloop
-.endif
 
     ; TICK
 
@@ -307,30 +257,6 @@ do_tick:
     str r8, angle
 
 skip_tick:
-
-.if _CopyAndFlip
-    .if debugrasters
-    mov r0, #24             ; border
-    mov r4, #0x0000ff00     ; green
-    bl pal_set_col
-    .endif
-
-    ldr r11, prev_screen_addr   ; source
-    str r12, prev_screen_addr   ; dest
-
-    add r11, r11, #127*Screen_Stride    ; source
-    add r12, r12, #128*Screen_Stride    ; dest
-
-    mov r10, #Screen_Height/2
-copyloop:
-    .rept Screen_Stride/40
-    ldmia r11!, {r0-r9}     ; 40 bytes
-    stmia r12!, {r0-r9}     ; 40 bytes
-    .endr
-    sub r11, r11, #2*Screen_Stride
-    subs r10, r10, #1
-    bne copyloop
-.endif
 
     ; Set next display buffer from vsync
 
@@ -386,11 +312,7 @@ copyloop:
     mov r8, r0
     mov r9, r0
 
-.if _CopyAndFlip
-    mov r10, #Screen_Height/2
-.else
     mov r10, #Screen_Height
-.endif
 clsloop:
     .rept Screen_Stride/40
     stmia r12!, {r0-r9}     ; 40 bytes
@@ -551,11 +473,6 @@ scr_bank:
 screen_addr:
     .long 0                     ; Address of the current VIDC screen bank being written to
 
-.if _CopyAndFlip
-prev_screen_addr:
-    .long 0
-.endif
-
 angle:
     .long 0                     ; {s15.16}
 
@@ -580,16 +497,8 @@ stack_p:
 sinus_table_p:
     .long sinus_table_no_adr    ; address patched by the linker from bss segment
 
-.if _UnrollPlotCode
-premult_sines_p:
-    .long premult_sine_tables_no_adr
-
-unrolled_code_p:
-    .long unrolled_code_no_adr
-.else
 dot_array_p:
     .long dot_array_no_adr      ; address patched by the linker from bss segment
-.endif
 
 ; ******************************************************************
 
@@ -610,7 +519,6 @@ error_noscreenmem:
 
 ; ******************************************************************
 
-.if !_UnrollPlotCode
 MakeDotArray:
     str lr, [sp, #-4]!
 
@@ -623,11 +531,6 @@ MakeDotArray:
 .1:
     ; Calculate doty
 
-.if _EvenYDistribution
-    mov r0, #radius         ;                               {8.0}
-    mul r6, r0, r8          ; doty=x*radius                 {s1.24}
-    mov r6, r6, asr #8
-.else
     mov r0, r8, asl #8                  ; remove integer part of x      {0.32}
     mov r0, r0, lsr #Sinus_TableShift   ; remove insignificant bits     {14.0}
     ldr r0, [r9, r0, lsl #2]            ; Look up sin(x)    {s1.16}
@@ -637,7 +540,6 @@ MakeDotArray:
     mov r6, r6, asr #8      ;                               {s1.16}
     mov r0, #radius         ;                               {s15.0}
     mul r6, r0, r6          ; doty=(x-sin(x)*1.25)*radius   {s15.16}
-.endif
 
     ; Calulate dotr
 
@@ -666,7 +568,6 @@ MakeDotArray:
     subs r11, r11, #1
     bne .1
     ldr pc, [sp], #4
-.endif
 
 ; ******************************************************************
 ; * Taken from https://github.com/chmike/fpsqrt/blob/master/fpsqrt.c
@@ -842,192 +743,6 @@ pal_gradient:
     .long 0x00FFFF00
 
 ; ******************************************************************
-    ; Unroll notes:
-    ;  dotx doesn't change for a dot so can be made immediate.
-    ;  instead of adding angle, shift the base of the table being looked up.
-    ;  doty doesn't change, so we already know the scanline offset.
-    ;  don't need to calculate this, can prebake it.
-
-    ; Remove all the fixed point nonsense.
-    ; What's the simplest possible set of instructions to plot?
-; ******************************************************************
-
-.if _UnrollPlotCode
-MakeUnrolled:
-    str lr, [sp, #-4]!
-
-    ldr r9, sinus_table_p
-    ldr r8, premult_sines_p
-
-    ; Loop per Y
-    mov r6, #radius<<16
-.1:
-    mov r0, #radsqr<<16     ; radius*radius                 {16.16}
-    mov r4, r6, asr #8      ;                               {8.8}
-    mov r3, r6, asr #8      ;                               {8.8}
-    mul r4, r3, r4          ; y*y                           {16.16}
-    sub r0, r0, r4          ; radius*radius-y*y             {16.16}
-
-    mov r0, r0, asr #16     ;                               {16.0}
-    bl sqrt_i32_to_fx16_16  ; returns SQRT(R0) in R3        {16.16}
-    ; Trashes R1, R2, R4
-
-    mov r5, r3, asr #8      ; radius                        {8.8}
-
-    ; Copy a sine table and multiply it for this Y.
-    mov r10, #0                     ; x=0
-.2:
-    mov r2, r10, lsl #18
-    mov r2, r2, lsr #18             ; MOD 256
-    ldr r0, [r9, r2, lsl #2]        ; sin(x)                {s1.16}
-
-    mov r0, r0, asr #8              ;                       {s1.8}
-    mul r1, r5, r0                  ; radius*sin(x)         {s8.16}
-
-    ; Add a few bits of randomness to reduce aliasing.
-.if _AddRandBits
-    bl rnd                          ; R0=rand(MAX_UINT)     {32.0}
-    ; Trashes R3, R4
-    add r0, r1, r0, asr #16         ; add 16 bits of rnd [+-1.0]
-.else
-    mov r0, r1
-.endif
-
-    mov r0, r0, asr #16             ; {s8.0}
-    add r0, r0, #centrex            ; {9.0}
-    mov r0, r0, lsl #16             ; {9.0} << 16
-
-    sub r4, r10, #64<<6
-    mov r4, r4, lsr #10             ; [0,255]
-    and r4, r4, #0xf                ;  -> [0,15]            {4.0}
-    orr r4, r4, r4, lsl #4
-
-    orr r0, r0, r4                  ; xpos | col
-
-    str r0, [r8], #4
-
-    add r10, r10, #1<<4             ; x+=0.25
-    cmp r10, #512<<6
-    blt .2
-
-    subs r6, r6, #1<<16
-    bpl .1
-
-    ; Make the unrolled code.
-
-    ldr r12, unrolled_code_p
-    mov r11, #numdots
-    mov r10, #-1
-    ldr r9, sinus_table_p
-
-    adr r0, unrolled_snippet
-    ldr r0, [r0, #5*4]      ; set r3
-    str r0, [r12], #4
-
-    mov r8, #-1<<24         ; iterate x over [-1,1]         {s1.24}
-.3:
-    ; Calculate doty
-
-.if _EvenYDistribution
-    mov r0, #radius         ;                               {8.0}
-    mul r6, r0, r8          ; doty=x*radius                 {s1.24}
-    mov r6, r6, asr #8
-.else
-    mov r0, r8, asl #8                  ; remove integer part of x      {0.32}
-    mov r0, r0, lsr #Sinus_TableShift   ; remove insignificant bits     {14.0}
-    ldr r0, [r9, r0, lsl #2]            ; Look up sin(x)    {s1.16}
-
-    mov r0, r0, asl #5      ; sin(x)*0.125                  {s1.24}
-    sub r6, r8, r0          ; x-sinx(x)*0.125               {s1.24}
-    mov r6, r6, asr #8      ;                               {s1.16}
-    mov r0, #radius         ;                               {s15.0}
-    mul r6, r0, r6          ; doty=(x-sin(x)*1.25)*radius   {s15.16}
-.endif
-
-    ; Calulate dotr
-
-    mov r0, #radsqr<<16     ; radius*radius                 {16.16}
-    mov r4, r6, asr #8      ;                               {8.8}
-    mov r3, r6, asr #8      ;                               {8.8}
-    mul r4, r3, r4          ; y*y                           {16.16}
-    sub r0, r0, r4          ; radius*radius-y*y             {16.16}
-
-    mov r0, r0, asr #16     ;                               {16.0}
-    bl sqrt_i32_to_fx16_16  ; returns SQRT(R0) in R3        {16.16}
-    ; Trashes R1, R2, R4
-
-    mov r7, r3              ; SQRT(radius*radius-y*y)       {16.16}
-
-    ; Calculate dota
-
-    bl rnd                  ; R0=rand(MAX_UINT)             {32.0}
-    ; Trashes R3, R4
-    mov r5, r0, lsr #6      ; shift down to brad [0,256)    {8.16}
-
-    ; No need to store {dota, doty, dotr}
-
-    mov r5, r5, asr #16         ; INT(dota)         {s8.0}
-    movs r6, r6, asr #16        ; INT(doty)         {s8.0}
-
-    addle r7, r6, #radius       ; table_no=radius+INT(doty)
-    rsbgt r7, r6, #radius       ; table_no=radius-INT(doty)
-
-    add r6, r6, #centrey        ; doty+=centrey
-
-    adr r0, unrolled_snippet
-    ldmia r0, {r0-r3}           ; read 4 words
-
-    cmp r7, r10
-    beq .4
-    mov r10, r7
-
-    ; add r1, r9, #N * 2048
-    tst r7, #1
-    moveq r7, r7, lsr #1        ; even N>>1
-    eoreq r0, r0, #0x300
-    movne r7, r7, lsl #1        ; odd N<<1
-;   orrne r0, r0, #0x100        ; Odd numbers 0x1b N<<1
-    bic r0, r0, #0xff           ; Even numbers 0x1a N>>1
-    orr r0, r0, r7
-
-    str r0, [r12], #4
-
-    ; add r3, r3, #Screen_Stride  ; step one line.
-    str r1, [r12], #4           ; increment line ptr.
-
-.4:
-    ; ldr r5, [r1, #dota * 4]
-    mov r5, r5, lsl #2          ; dota * 4
-    orr r2, r2, r5
-
-    stmia r12!, {r2-r3}          ; write 5 words
-
-.if _CopyAndFlip
-    add r8, r8, #1<<24/(numdots) ;                          {s1.16}
-.else
-    add r8, r8, #2<<24/(numdots) ;                          {s1.16}
-.endif
-    subs r11, r11, #1
-    bne .3
-
-    ; Copy mov pc, lr
-    adr r0, unrolled_snippet
-    ldr r0, [r0, #4*4]
-    str r0, [r12], #4
-
-    ldr pc, [sp], #4
-
-unrolled_snippet:
-    add r1, r9, #1 * 2048 * 4       ; sin_table_for_y + angle (2*512 entries)
-    add r3, r3, #Screen_Stride  ; step one line.
-    ldr r5, [r1, #0]            ; xpos<<16 | colour
-    strb r5, [r3, r5, lsr #16]
-    mov pc, lr                              ; end
-    add r3, r12, #topy*Screen_Stride        ; start
-.endif
-
-
-; ******************************************************************
 ; * Space reserved for tables but not initialised with anything
 ; * Therefore these are not saved in the executable
 ; *
@@ -1052,23 +767,11 @@ sinus_table_no_adr:
 ; * contains the y position of the dot {s15.16}
 ; * contains the radius of the ball at this y position (s15.16)
 
-.if !_UnrollPlotCode
 dot_array_no_adr:
     .skip numdots*4*3           ; {doyx, doty, dotr}
-.endif
 
 ; ******************************************************************
 
 stack_no_adr:
     .skip 1024
 stack_base_no_adr:
-
-.if _UnrollPlotCode
-; ******************************************************************
-premult_sine_tables_no_adr:
-    .skip 256*4*2*4*(radius+1)
-
-unrolled_code_no_adr:
-
-; ******************************************************************
-.endif
