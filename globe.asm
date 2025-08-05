@@ -136,25 +136,6 @@ main:
     cmp r3, #16
     bne .2
 
-    ; Claim the Event vector
-
-    mov r0, #EventV
-    adr r1, event_handler
-    mov r2, #0
-    swi OS_AddToVector
-
-    ; Enable Vsync event
-
-    mov r0, #OSByte_EventEnable
-    mov r1, #Event_VSync
-    SWI OS_Byte
-
-    ; Enable key pressed event.
-
-    mov r0, #OSByte_EventEnable
-    mov r1, #Event_KeyPressed
-    SWI OS_Byte
-
 mainloop:
 
     ; Plot every dot on the screen
@@ -272,11 +253,16 @@ skip_tick:
     bl pal_set_col
     .endif
 
+.if 0
     ldr r0, vsync
 .1:
     ldr r1, vsync
     cmp r0, r1
     beq .1
+.else
+    mov r0, #19
+    swi OS_Byte
+.endif
 
     ; Set next write buffer for screen.
 
@@ -358,28 +344,10 @@ clsloop:
 
     ; Exit if Escape is pressed
 
-    tst r4, #1<<KeyBit_Escape
-    beq mainloop
+	swi OS_ReadEscapeState
+    bcc mainloop
 
 exit:
-    ; Disable key press event
-
-    mov r0, #OSByte_EventDisable
-    mov r1, #Event_KeyPressed
-    swi OS_Byte
-
-    ; Disable vsync event
-
-    mov r0, #OSByte_EventDisable
-    mov r1, #Event_VSync
-    swi OS_Byte
-
-    ; Release our event handler
-    mov r0, #EventV
-    adr r1, event_handler
-    mov r2, #0
-    swi OS_Release
-
     ; Display whichever bank we've just written to
 
     mov r0, #OSByte_WriteDisplayBank
@@ -400,6 +368,7 @@ exit:
 
     swi OS_Exit     ; return to RISCOS.
 
+.if 0
 ; R0=event number
 event_handler:
     cmp r0, #Event_VSync
@@ -459,6 +428,7 @@ keypress_handler:
     str r0, keyboard_pressed_mask
     ldr r0, [sp], #4
     mov pc, lr
+.endif
 
 ; ******************************************************************
 ; * Define some local variables.
