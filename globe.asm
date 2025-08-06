@@ -31,9 +31,9 @@
 
 ; Define globals
 
-.equ numdots,               2048        ; cf. 160 on 6502 @ 2MHz!
+.equ numdots,               2000        ; cf. 160 on 6502 @ 2MHz!
 .equ radius,                120
-.equ debugrasters,          1
+.equ debugrasters,          0
 .equ centrex,               160
 .equ centrey,               128
 .equ radsqr,                radius*radius
@@ -136,6 +136,18 @@ main:
     cmp r3, #16
     bne .2
 
+    bl MakeVidcTable
+
+    ; Set up RasterMan.
+    bl swi_wait
+    bl swi_wait
+    ldr r0, vidc_table_1_p
+    ldr r1, vidc_table_2_p
+    ldr r2, vidc_table_3_p
+    ldr r3, memc_table_p
+    bl swi_settables
+    bl swi_install
+    
 mainloop:
 
     ; Plot every dot on the screen
@@ -260,8 +272,7 @@ skip_tick:
     cmp r0, r1
     beq .1
 .else
-    mov r0, #19
-    swi OS_Byte
+    bl swi_wait
 .endif
 
     ; Set next write buffer for screen.
@@ -344,10 +355,24 @@ clsloop:
 
     ; Exit if Escape is pressed
 
+.if 0
 	swi OS_ReadEscapeState
     bcc mainloop
+.else
+    bl swi_scankeyboard
+    mov r1, #0xc0c0
+    cmp r0, r1
+    bne mainloop
+.endif
 
 exit:
+    ; Rasterman.
+
+    bl swi_wait
+    bl swi_release
+    bl swi_wait
+    bl swi_wait
+
     ; Display whichever bank we've just written to
 
     mov r0, #OSByte_WriteDisplayBank
@@ -635,6 +660,54 @@ MakeSinus:
     mov pc, lr
 
 ; ******************************************************************
+
+vidc_table_1_p:
+    .long vidc_table_1_no_adr
+
+vidc_table_2_p:
+    .long vidc_table_2_no_adr
+
+vidc_table_3_p:
+    .long vidc_table_3_no_adr
+
+memc_table_p:
+    .long memc_table_no_adr
+
+MakeVidcTable:
+    str lr, [sp, #-4]!
+
+    ldr r10, vidc_table_1_p
+    ldr r11, vidc_table_2_p
+    ldr r12, vidc_table_3_p
+
+    mov r9, #256              ; rows
+.1:
+    mov r0, #1<<26
+    mov r1, #2<<26
+    mov r2, #3<<26
+    mov r3, #4<<26
+
+    orr r0, r0, #0x00f
+    orr r1, r1, #0x0f0
+    orr r2, r2, #0x0ff
+    orr r3, r3, #0xf00
+
+    mov r4, #VIDC_Border|0x000
+    mov r5, #VIDC_Border|0x000
+    mov r6, #VIDC_Border|0x000
+    mov r7, #VIDC_Border|0x000
+
+    stmia r10!, {r0-r3}
+    stmia r11!, {r4-r7}
+    stmia r12!, {r4-r7}
+    stmia r12!, {r4-r7}
+
+    subs r9, r9, #1
+    bne .1
+
+    ldr pc, [sp], #4
+
+; ******************************************************************
 ; * Additional library code
 ; ******************************************************************
 
@@ -713,6 +786,12 @@ pal_gradient:
     .long 0x00FFFF00
 
 ; ******************************************************************
+; * Rasterman bits...
+; ******************************************************************
+
+.include "rasterbits.asm"
+
+; ******************************************************************
 ; * Space reserved for tables but not initialised with anything
 ; * Therefore these are not saved in the executable
 ; *
@@ -739,6 +818,20 @@ sinus_table_no_adr:
 
 dot_array_no_adr:
     .skip numdots*4*3           ; {doyx, doty, dotr}
+
+; ******************************************************************
+
+vidc_table_1_no_adr:
+    .skip 4*4*256
+
+vidc_table_2_no_adr:
+    .skip 4*4*256
+
+vidc_table_3_no_adr:
+    .skip 4*8*256
+
+memc_table_no_adr:
+    .skip 4*2*256
 
 ; ******************************************************************
 
