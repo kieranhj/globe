@@ -27,6 +27,7 @@ FIQ_startofcode:
 
    STRB      R8,[R14,#0x14+2]     ; 6 2C (v0.14 moved past branch) clear all interrupt triggers
 
+.if 0
    MOV       R14,#FIQ_tempstack  ; 7 30 ** n/r if only 4 VIDC
    STMIA     R14,{R4-R7}         ; 8 34 ** n/r if only 4 VIDC
    MOV       R8,#0x3400000        ; 9 38
@@ -48,6 +49,26 @@ FIQ_startofcode:
    STRGE     R5,[R5]             ;22 6C it's a MEMC reg, so write
 
    LDMIA     R14,{R4-R7}         ;23 70
+.else
+   MOV       R8,#0x3400000          ; 7
+    ldmia r9!, {r10,r11,r12,r14}    ; 8
+    stmia r8,  {r10,r11,r12,r14}    ; 9      4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 10
+    stmia r8,  {r10,r11,r12,r14}    ; 11     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 12
+    stmia r8,  {r10,r11,r12,r14}    ; 13     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 14
+    stmia r8,  {r10,r11,r12,r14}    ; 15     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 16
+    stmia r8,  {r10,r11,r12,r14}    ; 17     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 18
+    stmia r8,  {r10,r11,r12,r14}    ; 19     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 20
+    stmia r8,  {r10,r11,r12,r14}    ; 21     4 columns.
+    ldmia r9!, {r10,r11,r12,r14}    ; 22
+    stmia r8,  {r10,r11,r12,r14}    ; 23     4 columns.
+.endif
+
    MOV       R14,#0x3200000       ;24 74 reset R14 to IOC address
    STRB      R14,[R14,#0x28+2]    ;25 78 *v0.14* set IRQB mask to 0b00000000 = no STx, SRx IRQs now
    ;*************************************************************************
@@ -71,7 +92,7 @@ FIQ_startofcode:
 FIQ_exitcode:
    TEQP      PC,#0b000011<<26 | 0b10 ;37 A8 back to IRQ mode
    MOV       R0,R0                  ;38 AC sync IRQ registers
-   SUBS      PC,R14,#4              ;39 90 return to foreground
+   SUBS      PC,R14,#4              ;39 B0 return to foreground
 
 .org FIQ_notHSync - 0x18 
 

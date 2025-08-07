@@ -1,0 +1,57 @@
+ROTOZOOMER CHALLENGE
+~~~
+Nerd-sniped by all the Amiga & Atari stuff.
+Sarah doing the 256 colour / dither version.
+Can we use RasterMan to make a 12-bit version?
+
+Chunky true-colour pixels.
+So 4x4 pixels in full 12-bit colour.
+Use RasterMan to set the palette once per 4 scanlines.
+64us per scanline. At 8MHz thats 512c per scanline = 1c per pixel.
+Fill the screen with vertical bars 4 pixels wide, colours 0-15 repeated.
+Each vertical bar is 4 pixels = 4c.
+Looks like we can write to 0x03400xxx for VIDC registers.
+So each RasterMan interrupt would need to be:
+
+ldmia src!, {r0-r3} ; 3+ 1.25*4=8c
+stmia vidc, {r0-r3} ;          =8c
+= 16c per 4 registers = 4c/register = 4x chunky pixels
+Repeated 20 times for the line = 40 instructions.
+FIQ replacement code only gets 58 instructions total!!
+
+Just fits??!?!?!?!?!
+
+Source array needs to be column width (80) of words ready to write to VIDC.
+Times rows (64) = 20K
+Double buffer the array and fill it in the main loop as per regular rotate routine.
+
+Pack 12-bit texture data into 16-bit halfwords.
+128x128x2 = 32Kb. Need 8 base registers to look this up. Urgh!
+
+New rotate line routine becomes:
+
+    ldr rN, [rB, #offset]           ; 4c    <= texture lookup (12-bit BGR)
+    mov rN, rN, lsr #16             ; 1c arrange so the texture data always lands in top half word
+    orr rN, rN, #index<<26          ; 1c mask in VIDC register no.
+    ; Do this for R0-R3.
+    ; 6c*4 = 24c
+
+    stmia dst!, {R0-R3}             ; 8c
+    ; 32c per 4 texel = 8c/texel
+    ; Times 20 per row (80 columns) = 640c per row
+    ; Repeat 64 rows = 40960c - loads of time spare!!
+
+TODO:
+~~~
+- A bare bones loop with RasterMan manually installed. - DONE(ISH)
+- Setup FIQ code to read VIDC writes from an array for stable-ish raster writes - DONE(ISH)
+- Add colour columns and prove we can get a stable 12-bit image from the array - FAIL!
+
+==> Arculator doesn't construct screen in sync w/ CPU the way that Beeb emulators do
+    Therefore cannot test this in the emulator... Would have to be real hw... :S
+
+==> Also realised that need to do VIDC writes on EVERY scanline (not every 4th)
+    so would barely any frame time left over to do write the chunky table from the rotation code...
+
+- Add rotate code and adapt to output VIDC writes into the array
+- Win. - NOT YET! :)

@@ -137,11 +137,12 @@ main:
     bne .2
 
     bl MakeVidcTable
+    bl MakeChunkyTable
 
     ; Set up RasterMan.
     bl swi_wait
     bl swi_wait
-    ldr r0, vidc_table_1_p
+    ldr r0, chunky_table_p
     ldr r1, vidc_table_2_p
     ldr r2, vidc_table_3_p
     ldr r3, memc_table_p
@@ -661,6 +662,9 @@ MakeSinus:
 
 ; ******************************************************************
 
+chunky_table_p:
+    .long chunky_table_no_adr
+
 vidc_table_1_p:
     .long vidc_table_1_no_adr
 
@@ -703,6 +707,71 @@ MakeVidcTable:
     stmia r12!, {r4-r7}
 
     subs r9, r9, #1
+    bne .1
+
+    ldr pc, [sp], #4
+
+MakeChunkyTable:
+    str lr, [sp, #-4]!
+
+    ldr r14, chunky_table_p
+    mov r12, #128               ; rows
+.1:
+    mov r0, #0x000              ; colour 0
+    mov r1, #0x003
+    mov r2, #0x000;#0x030
+    mov r3, #0x033
+    mov r4, #0x000;#0x300
+    mov r5, #0x303
+    mov r6, #0x000;#0x330
+    mov r7, #0x333
+    stmia r14!, {r0-r7}         ; 8 columns
+
+    mov r0, #0x000              ; colour 0
+    mov r1, #0x006
+    mov r2, #0x000;#0x060
+    mov r3, #0x066
+    mov r4, #0x000;#0x600
+    mov r5, #0x606
+    mov r6, #0x000;#0x660
+    mov r7, #0x666
+    stmia r14!, {r0-r7}         ; 8 columns
+
+    mov r0, #0x000              ; colour 0
+    mov r1, #0x009
+    mov r2, #0x000;#0x090
+    mov r3, #0x099
+    mov r4, #0x000;#0x900
+    mov r5, #0x909
+    mov r6, #0x000;#0x990
+    mov r7, #0x999
+    stmia r14!, {r0-r7}         ; 8 columns
+
+    mov r0, #0x000              ; colour 0
+    mov r1, #0x00c
+    mov r2, #0x000;#0x0c0
+    mov r3, #0x0cc
+    mov r4, #0x000;#0xc00
+    mov r5, #0xc0c
+    mov r6, #0x000;#0xcc0
+    mov r7, #0xccc
+    stmia r14!, {r0-r7}         ; 8 columns
+
+    add r14, r14, #32*4         ; skip 32 columns
+
+.if 0
+    mov r0, #0x000              ; colour 0
+    mov r1, #0x00f
+    mov r2, #0x0f0
+    mov r3, #0x0ff
+    mov r4, #0xf00
+    mov r5, #0xf0f
+    mov r6, #0xff0
+    mov r7, #0xfff
+    stmia r14!, {r0-r7}         ; 8 columns
+.endif
+
+    subs r12, r12, #1
     bne .1
 
     ldr pc, [sp], #4
@@ -832,6 +901,9 @@ vidc_table_3_no_adr:
 
 memc_table_no_adr:
     .skip 4*2*256
+
+chunky_table_no_adr:
+    .skip 4*80*256      ; 80 columns per row (currently 256 rows)
 
 ; ******************************************************************
 
