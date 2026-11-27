@@ -18,8 +18,8 @@ The BeebAsm globe demo (rotating dot globe) ported to ARM assembler for the Acor
 
 ## Build and run
 - `make`: runs `make.bat` (works, 2026-11-22): assembles `build\fiq_code.bin`, assembles and links
-  `build\globe.bin`, then copies it to `..\arculator\hostfs\globe,ff8`
-  (D:\archie\mine\arculator\hostfs, the arculator repo's ignored hostfs folder).
+  `build\globe.bin`, then copies it to `..\arculator\hostfs\Builds\globe,ff8`
+  (D:\archie\mine\arculator\hostfs\Builds, the arculator repo's ignored hostfs folder).
 - Tools: bundled `bin\vasmarm_std_win32.exe` and `bin\vlink.exe`.
 - Run: in that Arculator build, run `globe` from the HostFS filer.
 

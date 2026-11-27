@@ -27,5 +27,5 @@ if %ERRORLEVEL% neq 0 (
 )
 
 echo Copying exe to Arculator hostfs folder...
-set HOSTFS=..\arculator\hostfs
+set HOSTFS=..\arculator\hostfs\Builds
 copy build\globe.bin "%HOSTFS%\globe,ff8"
